@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Étudiant connecté, e-mail vérifié, domaine UM6P
+    function isStudent() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.matches('.*@(.*\\.)?um6p\\.ma');
+    }
+
+    match /events/{eventId} {
+      allow read: if isStudent();
+      // La création/suppression d'événements se fait depuis la console (admin)
+      allow create, delete: if false;
+
+      // Seul changement autorisé : +1 sur UN compteur, accompagné de la création du vote
+      allow update: if isStudent()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['yesVotes', 'noVotes', 'updatedAt'])
+        && !exists(/databases/$(database)/documents/votes/$(request.auth.uid + '_' + eventId))
+        && existsAfter(/databases/$(database)/documents/votes/$(request.auth.uid + '_' + eventId))
+        && (
+          (getAfter(/databases/$(database)/documents/votes/$(request.auth.uid + '_' + eventId)).data.vote == 'yes'
+            && request.resource.data.yesVotes == resource.data.yesVotes + 1)
+          ||
+          (getAfter(/databases/$(database)/documents/votes/$(request.auth.uid + '_' + eventId)).data.vote == 'no'
+            && request.resource.data.noVotes == resource.data.noVotes + 1)
+        );
+    }
+
+    match /votes/{voteId} {
+      allow read: if isStudent() && resource.data.userId == request.auth.uid;
+      // ID = uid_eventId  => un seul vote par étudiant et par événement
+      allow create: if isStudent()
+        && voteId == request.auth.uid + '_' + request.resource.data.eventId
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.vote in ['yes', 'no'];
+      allow update, delete: if false;
+    }
+  }
+}
