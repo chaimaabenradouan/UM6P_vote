@@ -125,7 +125,6 @@ VITE_ALLOWED_DOMAIN=um6p.ma
 npm run dev
 ```
 
-Elle est disponible sur http://localhost:5173.
 
 ## Déploiement
 
